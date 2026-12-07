@@ -85,6 +85,10 @@ export default {
       bestLap: save.data.kartBestLap ?? null,
       update,
       draw,
+      /** The track, baked once: game.js mirrors its edges past the stage on a wider or taller screen. */
+      get backdrop() {
+        return baked
+      },
       stats: () => [
         ['Laps', run.laps],
         ['Coins', run.coins],

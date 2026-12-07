@@ -83,6 +83,10 @@ export default {
       recenters: 0,
       update,
       draw,
+      /** The test bay's wall, baked once: game.js mirrors its edges past the stage on a wider or taller screen. */
+      get backdrop() {
+        return wall
+      },
       /** For tests and the debug hook: a target up on a rail. */
       spawn,
       hudRight: () => (run.phase === 'calibrate' ? 'Aim' : `${Math.ceil(Math.max(0, run.timeLeft))}s`),
@@ -351,12 +355,16 @@ export default {
       for (let x = 0; x <= W; x += 40) ((g.moveTo(x, 0)), g.lineTo(x, H))
       for (let y = 0; y <= H; y += 40) ((g.moveTo(0, y)), g.lineTo(W, y))
       g.stroke()
-      // Distance marks painted on the wall.
-      g.font = '800 22px system-ui, sans-serif'
-      g.fillStyle = 'rgba(160,190,255,0.35)'
-      g.textAlign = 'left'
-      ;['25 m', '15 m', '5 m'].forEach((s, i) => g.fillText(s, 28, LANES[i].y - 14))
       wall = c
+    }
+    /** Distance marks painted on the wall (drawn over it, so the wall can be mirrored past the stage without them). */
+    function drawMarks(ctx) {
+      ctx.save()
+      ctx.font = '800 22px system-ui, sans-serif'
+      ctx.fillStyle = 'rgba(160,190,255,0.35)'
+      ctx.textAlign = 'left'
+      ;['25 m', '15 m', '5 m'].forEach((s, i) => ctx.fillText(s, 28, LANES[i].y - 14))
+      ctx.restore()
     }
 
     function drawRail(ctx, L, i) {
@@ -478,6 +486,7 @@ export default {
     function draw(ctx) {
       if (!wall) bake()
       ctx.drawImage(wall, 0, 0, W, H)
+      drawMarks(ctx)
       // back to front: each lane's targets, then its rail in front of them
       LANES.forEach((L, i) => {
         for (const g of targets) if (g.lane === i && g.state !== 'gone') drawTarget(ctx, g)
