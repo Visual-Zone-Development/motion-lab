@@ -70,6 +70,10 @@ export default {
       longest: 0,
       update,
       draw,
+      /** The ballpark, baked once: game.js mirrors its edges past the stage on a wider or taller screen. */
+      get backdrop() {
+        return field
+      },
       hudRight: () => `Pitch ${Math.min(pitch + 1, T.pitches)}/${T.pitches}`,
       stats: () => [
         ['Hits', `${run.hits} / ${T.pitches}`],

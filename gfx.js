@@ -69,44 +69,83 @@ export function rrect(ctx, x, y, w, h, r) {
   ctx.roundRect(x, y, w, h, r)
 }
 
-const backdrops = new Map()
-/** The lit blueprint under the grid: a soft pool of light up and to the left, baked once per colour. */
-function backdrop(color) {
-  if (backdrops.has(color)) return backdrops.get(color)
-  const c = document.createElement('canvas')
-  c.width = W
-  c.height = H
-  const g = c.getContext('2d')
-  const base = isHex(color) ? color : C.bg
-  const lin = g.createLinearGradient(0, 0, 0, H)
-  lin.addColorStop(0, shade(base, 0.06))
-  lin.addColorStop(1, shade(base, -0.35))
-  g.fillStyle = lin
-  g.fillRect(0, 0, W, H)
-  const pool = g.createRadialGradient(W * 0.36, H * 0.18, 0, W * 0.36, H * 0.18, W * 0.75)
-  pool.addColorStop(0, rgba(mix(base, '#5f7dff', 0.5), 0.28))
-  pool.addColorStop(1, rgba(base, 0))
-  g.fillStyle = pool
-  g.fillRect(0, 0, W, H)
-  backdrops.set(color, c)
+// The screen: the 1280×800 stage grows to the screen's shape (fit.js fill). Backgrounds, dims,
+// flashes and the finishing pass cover all of it; game.js sets it from fit.w / fit.h.
+let SW = W
+let SH = H
+export function setScreen(w, h) {
+  SW = w
+  SH = h
+}
+export const screenW = () => SW
+export const screenH = () => SH
+
+/**
+ * Full-screen layers baked once to an offscreen canvas at the canvas's own pixels, and baked
+ * again only when the screen changes size: copying them each frame is far cheaper than filling
+ * a gradient over every pixel (it keeps a TV's frame time down).
+ */
+const baked = new Map()
+let bakedFor = ''
+function bake(ctx, key, paint) {
+  const cw = ctx.canvas.width
+  const ch = ctx.canvas.height
+  const size = `${cw}x${ch}:${SW}x${SH}`
+  if (bakedFor !== size) {
+    baked.clear()
+    bakedFor = size
+  }
+  let c = baked.get(key)
+  if (!c) {
+    c = document.createElement('canvas')
+    c.width = cw
+    c.height = ch
+    const g = c.getContext('2d')
+    g.scale(cw / SW, ch / SH)
+    paint(g, SW, SH)
+    baked.set(key, c)
+  }
   return c
 }
 
-/** Blueprint background: a lit navy sheet with a fine grid, brighter major lines and corner ticks. */
+/** A full-screen layer painted once per screen size by paint(g, w, h), then copied each frame. */
+export function drawBaked(ctx, key, paint) {
+  ctx.drawImage(bake(ctx, key, paint), 0, 0, SW, SH)
+}
+
+/** The lit blueprint under the grid: a soft pool of light up and to the left. */
+function paintBackdrop(g, w, h, color) {
+  const base = isHex(color) ? color : C.bg
+  const lin = g.createLinearGradient(0, 0, 0, h)
+  lin.addColorStop(0, shade(base, 0.06))
+  lin.addColorStop(1, shade(base, -0.35))
+  g.fillStyle = lin
+  g.fillRect(0, 0, w, h)
+  const pool = g.createRadialGradient(w * 0.36, h * 0.18, 0, w * 0.36, h * 0.18, Math.max(w, W) * 0.75)
+  pool.addColorStop(0, rgba(mix(base, '#5f7dff', 0.5), 0.28))
+  pool.addColorStop(1, rgba(base, 0))
+  g.fillStyle = pool
+  g.fillRect(0, 0, w, h)
+}
+
+/** Blueprint background over the whole screen: a lit navy sheet with a fine grid and brighter major lines. */
 export function drawGrid(ctx, t = 0, color = C.bg) {
-  ctx.drawImage(backdrop(color), 0, 0, W, H)
+  ctx.drawImage(bake(ctx, `backdrop ${color}`, (g, w, h) => paintBackdrop(g, w, h, color)), 0, 0, SW, SH)
   const off = (t * 12) % 40
+  // Lines line up with the stage's 40 px grid wherever the stage sits.
+  const ox = ((SW - W) / 2) % 40
+  const oy = ((SH - H) / 2) % 40
   const lines = (step, start, style, width) => {
     ctx.strokeStyle = style
     ctx.lineWidth = width
     ctx.beginPath()
-    for (let x = start; x < W; x += step) {
+    for (let x = start + ox - Math.ceil((start + ox) / step) * step; x < SW; x += step) {
       ctx.moveTo(x, 0)
-      ctx.lineTo(x, H)
+      ctx.lineTo(x, SH)
     }
-    for (let y = start; y < H; y += step) {
+    for (let y = start + oy - Math.ceil((start + oy) / step) * step; y < SH; y += step) {
       ctx.moveTo(0, y)
-      ctx.lineTo(W, y)
+      ctx.lineTo(SW, y)
     }
     ctx.stroke()
   }
@@ -114,17 +153,23 @@ export function drawGrid(ctx, t = 0, color = C.bg) {
   lines(160, -off - (Math.floor(t * 12 / 40) % 4) * 40 + 160, 'rgba(140,170,255,0.16)', 2)
 }
 
+/** The vignette: dark toward the corners, centred on the screen. */
+function paintVignette(g, w, h) {
+  const v = g.createRadialGradient(w / 2, h / 2, h * 0.5, w / 2, h / 2, Math.hypot(w, h) * 0.6)
+  v.addColorStop(0, 'rgba(4,6,20,0)')
+  v.addColorStop(1, 'rgba(4,6,20,0.26)')
+  g.fillStyle = v
+  g.fillRect(0, 0, w, h)
+}
+
 let grain = null
-let vignetteGrad = null
+let grainOn = true
+/** Film grain is a full-screen blend every frame: Graphics Low (every TV) goes without it. */
+export const setGrain = (on) => (grainOn = on)
 /** The finishing pass over the whole frame: a vignette and fine grain glue every layer together. */
 export function finish(ctx) {
-  if (!vignetteGrad) {
-    vignetteGrad = ctx.createRadialGradient(W / 2, H * 0.5, H * 0.5, W / 2, H / 2, Math.hypot(W, H) * 0.6)
-    vignetteGrad.addColorStop(0, 'rgba(4,6,20,0)')
-    vignetteGrad.addColorStop(1, 'rgba(4,6,20,0.26)')
-  }
-  ctx.fillStyle = vignetteGrad
-  ctx.fillRect(0, 0, W, H)
+  ctx.drawImage(bake(ctx, 'vignette', paintVignette), 0, 0, SW, SH)
+  if (!grainOn) return
   if (!grain) {
     const c = document.createElement('canvas')
     c.width = c.height = 192
@@ -144,7 +189,7 @@ export function finish(ctx) {
   ctx.globalCompositeOperation = 'overlay'
   ctx.globalAlpha = 0.12
   ctx.fillStyle = grain
-  ctx.fillRect(0, 0, W, H)
+  ctx.fillRect(0, 0, SW, SH)
   ctx.restore()
 }
 
@@ -459,7 +504,7 @@ export function createFx(settings) {
       if (fx.flash <= 0) return
       ctx.globalAlpha = fx.flash
       ctx.fillStyle = fx.flashColor
-      ctx.fillRect(0, 0, W, H)
+      ctx.fillRect(0, 0, SW, SH)
       ctx.globalAlpha = 1
     }
   }

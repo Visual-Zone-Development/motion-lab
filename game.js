@@ -5,7 +5,7 @@
 // Screens: title → lobby (connect a phone; A starts even without one) → playing (the station
 // hub, or a station round) ↔ paused → gameover (results), plus settings.
 import { input } from './input.js'
-import { createMenu } from './menu.js'
+import { createMenu, QUIT_TO_LIBRARY } from './menu.js'
 import { fitCanvas } from './fit.js'
 import { createAudio } from './audio.js'
 import { createSave, createSettings } from './save.js'
@@ -16,7 +16,7 @@ import { createPartyLobby, drawJoinBadge } from './party-lobby.js'
 import { createMotion } from './motion.js'
 import { createSafetyGate } from './safety.js'
 import { createSfx, createSequencer, loopSong } from './sfx.js'
-import { C, W, H, MEDAL_NAMES, createFx, drawGrid, drawMedal, easeOutBack, finish, font, gloss, panel, phoneGlyph, rrect, setTextScale, text, clamp } from './gfx.js'
+import { C, W, H, MEDAL_NAMES, createFx, drawBaked, drawGrid, drawMedal, easeOutBack, finish, font, gloss, panel, phoneGlyph, rrect, rgba, setGrain, setScreen, setTextScale, text, clamp } from './gfx.js'
 import { medalBy } from './stations/common.js'
 import bench from './stations/bench.js'
 import maze from './stations/maze.js'
@@ -72,10 +72,39 @@ for (const s of STATIONS) {
 }
 
 const canvas = document.getElementById('game')
-const fit = fitCanvas(canvas, { w: W, h: H, maxDpr: 2, integer: false, letterbox: C.bg })
+const fit = fitCanvas(canvas, { w: W, h: H, maxDpr: 2, integer: false, letterbox: C.bg, fill: true })
 const ctx = fit.ctx
 input.attach(canvas, W, H)
 input.extendKeys({ KeyR: 'y' })
+
+/**
+ * The stage: every station, menu and card is laid out in 1280×800 (W × H) and centred in the
+ * screen, which grows to the screen's shape (fill), so a TV or tablet sees the same game with no
+ * bars. Backgrounds, dims, the HUD and the lobby use the whole screen (fit.w × fit.h).
+ * stageInput is input with the pointer in stage units, for everything drawn on the stage.
+ */
+const stage = { x: 0, y: 0 }
+const stagePointer = { ...input.pointer }
+const stageInput = Object.create(input, { pointer: { get: () => stagePointer } })
+function layout() {
+  stage.x = Math.round((fit.w - W) / 2)
+  stage.y = Math.round((fit.h - H) / 2)
+  setScreen(fit.w, fit.h)
+}
+layout()
+fit.onResize(layout)
+function updateStagePointer() {
+  Object.assign(stagePointer, input.pointer)
+  stagePointer.x -= stage.x
+  stagePointer.y -= stage.y
+}
+/** Draw on the stage (1280×800 units, centred). */
+function onStage(draw) {
+  ctx.save()
+  ctx.translate(stage.x, stage.y)
+  draw()
+  ctx.restore()
+}
 
 const settings = createSettings(ID, { tiltSensitivity: 1, swingThreshold: 1, invertSwipes: false })
 const save = createSave(ID, 1, { best: {}, medals: {}, plays: {}, neutral: null })
@@ -95,14 +124,35 @@ let phoneChoice = null
 let chooseQueued = null
 /** A menu item the phone tapped directly, if it's in this menu and enabled. */
 const tapped = (menu) => (phoneChoice && menu.items.some((it) => it.id === phoneChoice && !it.disabled) ? phoneChoice : null)
-const ui = Object.create(input, {
-  navX: { get: () => input.navX || (navNow.has('right') ? 1 : navNow.has('left') ? -1 : 0) },
-  navY: { get: () => input.navY || (navNow.has('down') ? 1 : navNow.has('up') ? -1 : 0) },
-  pressed: { value: (b) => input.pressed(b) || navNow.has(b) }
-})
+const withPhoneNav = (base) =>
+  Object.create(base, {
+    navX: { get: () => input.navX || (navNow.has('right') ? 1 : navNow.has('left') ? -1 : 0) },
+    navY: { get: () => input.navY || (navNow.has('down') ? 1 : navNow.has('up') ? -1 : 0) },
+    pressed: { value: (b) => input.pressed(b) || navNow.has(b) }
+  })
+/** Menus on the stage. */
+const ui = withPhoneNav(stageInput)
 
 const party = createParty({ input, minPlayers: 0, maxPlayers: 2, localPlayers: false })
-const lobby = createPartyLobby(party, ui, { title: 'Connect your phone', accent: C.orange, ink: C.ink, quiet: C.quiet, panel: 'rgba(15,22,48,0.55)' })
+// The lobby lays itself out over the whole screen, so it reads the pointer in screen units.
+const lobby = createPartyLobby(party, withPhoneNav(input), {
+  title: 'Connect your phone',
+  tagline: 'Your phone is the motion controller',
+  accent: C.orange,
+  ink: C.ink,
+  quiet: C.quiet,
+  panel: '' // drawn here, baked once per screen size (paintLobby)
+})
+/** The lobby's tint over the blueprint, with a soft orange glow from the top left. */
+function paintLobby(g, w, h) {
+  g.fillStyle = 'rgba(15,22,48,0.55)'
+  g.fillRect(0, 0, w, h)
+  const glow = g.createRadialGradient(w * 0.18, -h * 0.1, 0, w * 0.18, -h * 0.1, w * 0.75)
+  glow.addColorStop(0, rgba(C.orange, 0.16))
+  glow.addColorStop(1, rgba(C.orange, 0))
+  g.fillStyle = glow
+  g.fillRect(0, 0, w, h)
+}
 
 const state = {
   screen: 'title', // title | lobby | playing | paused | settings | gameover
@@ -116,11 +166,11 @@ const state = {
   results: null,
   t: 0
 }
-const motion = createMotion({ party, input, settings, save, TUNING, sfx, isBlocked: () => state.screen !== 'playing' || state.ready > 0 || safety.held })
+const motion = createMotion({ party, input: stageInput, settings, save, TUNING, sfx, isBlocked: () => state.screen !== 'playing' || state.ready > 0 || safety.held })
 const safety = createSafetyGate({ min: TUNING.safetyMin })
 window.__game = { state, TUNING, party, motion, settings, save, get titleMenu() { return titleMenu }, start: (id) => startStation(STATIONS.find((s) => s.id === id)) }
 const debug = new URLSearchParams(location.search).has('debug')
-const env = { motion, sfx, fx, input, settings, save, audio, seq, TUNING }
+const env = { motion, sfx, fx, input: stageInput, settings, save, audio, seq, TUNING }
 
 const titleMenu = createMenu(
   [
@@ -129,6 +179,9 @@ const titleMenu = createMenu(
   ],
   { y: 470, width: 380, accent: C.orange }
 )
+// In the launcher the title menu also has Quit to library: a row more, so it sits higher.
+const titleQuit = titleMenu.items.some((it) => it.id === QUIT_TO_LIBRARY)
+if (titleQuit) titleMenu.place({ y: 449 })
 const pauseMenu = createMenu(
   [
     { id: 'resume', label: 'Resume' },
@@ -146,10 +199,12 @@ const resultsMenu = createMenu(
   ],
   { y: 580, width: 320, accent: C.orange }
 )
+// Ten rows (the runtime's Graphics row is one more): the title is drawn here, above them.
 const settingsScreen = createSettingsScreen({
   settings,
   audio,
-  y: 130,
+  title: '',
+  y: 84,
   extra: [
     { id: 'tiltSensitivity', label: 'Tilt sensitivity', type: 'range', value: 1, min: 0.5, max: 2, step: 0.25, format: (v) => `${v}×` },
     {
@@ -167,9 +222,8 @@ const settingsScreen = createSettingsScreen({
   ]
 })
 
-const PAUSE_BUTTON = { x: W - 84, y: 22, w: 60, h: 60 }
-const LOBBY_START = { x: 900, y: 630, w: 310, h: 64 }
-const LOBBY_BACK = { x: 560, y: 630, w: 310, h: 64 }
+/** The pause button, in the screen's top-right corner (screen units). */
+const pauseButton = () => ({ x: fit.w - fit.safe.right - 84, y: fit.safe.top + 22, w: 60, h: 60 })
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h
 
 // Hub: the stations, then Connect phone and Settings, in a 5 × 2 grid.
@@ -252,7 +306,7 @@ function startStation(station) {
 const SAFETY_OK = { x: W / 2 - 110, y: 676, w: 220, h: 64 }
 /** The safety screen: it waits for the phone's "I'm ready", or A / Start now after a moment. */
 function safetyUpdate(dt) {
-  const skip = ui.pressed('a') || (input.pointer.pressed && inside(input.pointer, SAFETY_OK))
+  const skip = ui.pressed('a') || (stagePointer.pressed && inside(stagePointer, SAFETY_OK))
   if (!safety.update(dt, { skip, phone: motion.phoneLive ? motion.activeId : null })) return
   sfx.pick()
   if (state.station.centerOnReady && state.ready > 0) motion.center()
@@ -315,20 +369,11 @@ function update(dt) {
         state.screen = 'playing'
         break
       }
-      // The kit's lobby starts on A; these buttons make it work by mouse and touch too.
-      const p = input.pointer
-      if (p.released && inside(p, LOBBY_START)) {
+      // The lobby's own Back button closes the party; from the hub it only goes back there.
+      const back = lobby.buttons.back
+      if (state.lobbyFrom === 'hub' && back && input.pointer.released && inside(input.pointer, back)) {
         delete party.public.lobby
-        toHub()
-        break
-      }
-      if (p.released && inside(p, LOBBY_BACK)) {
-        delete party.public.lobby
-        if (state.lobbyFrom === 'hub') state.screen = 'playing'
-        else {
-          party.close()
-          state.screen = 'title'
-        }
+        state.screen = 'playing'
         break
       }
       const result = lobby.update()
@@ -371,7 +416,7 @@ function update(dt) {
 }
 
 function playUpdate(dt) {
-  if (input.pointer.pressed && inside(input.pointer, PAUSE_BUTTON)) input.requestMenu()
+  if (input.pointer.pressed && inside(input.pointer, pauseButton())) input.requestMenu()
   if (ui.pressed('menu')) return pause()
   seq.update(dt)
   if (input.pressed('y')) motion.center()
@@ -408,7 +453,7 @@ function hubUpdate() {
     sel = (sel + ui.navY * COLS + slots) % slots
     if (sel >= n) sel = n - 1
   }
-  const p = input.pointer
+  const p = stagePointer
   let chosen = ui.pressed('a') ? sel : -1
   const picked = TILES.findIndex((t) => t.id === phonePick)
   if (picked >= 0) chosen = sel = picked
@@ -460,30 +505,38 @@ function publish() {
 let finished = false // a round applies the finishing pass under its HUD, so it stays crisp
 function draw() {
   finished = false
+  setGrain(settings.data.quality !== 'low')
   ctx.save()
   drawGrid(ctx, state.t)
   switch (state.screen) {
     case 'title':
-      drawTitle()
+      onStage(drawTitle)
       break
     case 'settings':
-      drawGrid(ctx, state.t)
-      settingsScreen.draw(ctx, { font: font(700, 26), titleFont: font(900, 52), color: C.ink })
+      onStage(() => {
+        text(ctx, 'Settings', W / 2, 42, { size: 52, weight: 900, color: C.ink })
+        settingsScreen.draw(ctx, { font: font(700, 26), color: C.ink })
+      })
       break
     case 'lobby':
-      lobby.draw(ctx, W, H)
+      drawBaked(ctx, 'lobby', paintLobby)
+      lobby.draw(ctx, fit.w, fit.h)
       drawJoinSteps()
       break
     case 'gameover':
-      drawResults()
+      ctx.fillStyle = 'rgba(10,15,34,0.5)'
+      ctx.fillRect(0, 0, fit.w, fit.h)
+      onStage(drawResults)
       break
     default:
       drawPlay()
       if (state.screen === 'paused') {
         ctx.fillStyle = 'rgba(10,15,34,0.8)'
-        ctx.fillRect(0, 0, W, H)
-        text(ctx, 'Paused', W / 2, 160, { size: 64, weight: 900, outline: 10 })
-        pauseMenu.draw(ctx, font(700, 30))
+        ctx.fillRect(0, 0, fit.w, fit.h)
+        onStage(() => {
+          text(ctx, 'Paused', W / 2, 160, { size: 64, weight: 900, outline: 10 })
+          pauseMenu.draw(ctx, font(700, 30))
+        })
       }
   }
   ctx.restore()
@@ -510,32 +563,28 @@ function drawTitle() {
   text(ctx, 'MOTION LAB', W / 2, 120, { size: 96, weight: 900, outline: 16, color: C.ink })
   text(ctx, 'Seven stations to test your phone as a motion controller', W / 2, 375, { size: 26, weight: 700, color: C.quiet })
   titleMenu.draw(ctx, font(800, 32))
-  drawPhoneChip(W / 2 - 230, 640)
-  text(ctx, 'Also plays with a controller, keyboard, mouse or touch', W / 2, 712, { size: 22, weight: 600, color: C.quiet })
+  drawPhoneChip(W / 2 - 230, titleQuit ? 670 : 640)
+  text(ctx, 'Also plays with a controller, keyboard, mouse or touch', W / 2, titleQuit ? 727 : 712, { size: 22, weight: 600, color: C.quiet })
   drawPrompts(ctx, input, [['a', 'Choose'], ['menu', 'Pause in game']], { y: 760, size: 24 * settings.data.textScale, color: C.ink })
 }
 
-/** The empty side of the lobby: how to connect, and how the phone is doing. */
+/**
+ * Under the lobby's player seats (its right-hand card, screen units): what a phone needs for
+ * motion, and how the phone is doing. The lobby itself shows the code, the QR code, Start and Back.
+ */
 function drawJoinSteps() {
-  if (!party.code) return
-  const x = 560
-  const steps = ['Scan the QR code (or open the address, type the code)', 'On iPhone, tap "Allow motion controls"', 'Hold the phone in portrait, screen facing you']
+  if (!party.code || party.status === 'error') return
+  const x = 64 + 600 + 24 + 32 // the lobby's margin, join card and gap, then the card's padding
+  const width = fit.w - 64 - 32 - x
+  const steps = ['On iPhone, tap "Allow motion controls"', 'Hold the phone in portrait, screen facing you']
   steps.forEach((s, i) => {
-    const y = 330 + i * 64
-    gloss(ctx, x + 20, y, 20, [C.orange, C.teal, C.lime][i], { edge: 3, shine: 0.6 })
-    text(ctx, String(i + 1), x + 20, y + 1, { size: 24, weight: 900, color: C.dark })
-    text(ctx, s, x + 54, y, { size: 22, weight: 700, align: 'left' })
+    const y = 470 + i * 52
+    gloss(ctx, x + 18, y, 18, [C.teal, C.lime][i], { edge: 3, shine: 0.6 })
+    text(ctx, String(i + 1), x + 18, y + 1, { size: 22, weight: 900, color: C.dark })
+    text(ctx, s, x + 48, y, { size: 21, weight: 700, align: 'left', max: width - 48 })
   })
-  phoneGlyph(ctx, 1150, 520, 60, 106, { rot: Math.sin(state.t * 2) * 0.3, screen: motion.phone ? C.lime : C.orange })
-  drawPhoneChip(x, 524)
-  text(ctx, state.lobbyFrom === 'hub' ? 'Phones can join or swap any time' : 'No phone? Start anyway: every station has a stand-in', x, 588, { size: 20, weight: 600, align: 'left', color: C.quiet })
-  for (const [r, label, fill] of [
-    [LOBBY_BACK, 'Back', C.panelHi],
-    [LOBBY_START, state.lobbyFrom === 'hub' ? 'Done' : 'Start', C.orange]
-  ]) {
-    panel(ctx, r.x, r.y, r.w, r.h, { fill, r: 16, lw: 4 })
-    text(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 1, { size: 28, weight: 800, color: fill === C.orange ? C.dark : C.ink })
-  }
+  drawPhoneChip(x, 584)
+  text(ctx, state.lobbyFrom === 'hub' ? 'Phones can join or swap any time' : 'No phone? Start anyway: every station has a stand-in', x, 644, { size: 20, weight: 600, align: 'left', color: C.quiet, max: width })
 }
 
 /** Which phone is connected and whether its sensors work. */
@@ -558,10 +607,40 @@ function drawPhoneChip(x, y) {
   text(ctx, p ? `${p.name}: ${label}` : label, x + 50, y + 1, { size: 22, weight: 700, align: 'left', color: C.ink })
 }
 
-function drawPlay() {
-  if (!state.run) drawHub()
-  else {
+/**
+ * A station that paints the whole stage (a ballpark, a track) continues past it on a wider or
+ * taller screen: its picture mirrored at each edge, so the screen shows more of the place rather
+ * than bars. Scenery only: everything that plays stays on the stage.
+ */
+function drawSurround(img) {
+  if (!img || (stage.x <= 0 && stage.y <= 0)) return
+  const kx = img.width / W
+  const ky = img.height / H
+  const strip = (tx, ty, fx, fy, sx, sy, sw, sh, dx, dy, dw, dh) => {
     ctx.save()
+    ctx.translate(tx, ty)
+    ctx.scale(fx, fy)
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh)
+    ctx.restore()
+  }
+  const x = Math.min(stage.x, W)
+  const y = Math.min(stage.y, H)
+  if (x > 0) {
+    strip(stage.x, stage.y, -1, 1, 0, 0, x * kx, img.height, 0, 0, x, H)
+    strip(stage.x + W, stage.y, -1, 1, img.width - x * kx, 0, x * kx, img.height, -x, 0, x, H)
+  }
+  if (y > 0) {
+    strip(stage.x, stage.y, 1, -1, 0, 0, img.width, y * ky, 0, 0, W, y)
+    strip(stage.x, stage.y + H, 1, -1, 0, img.height - y * ky, img.width, y * ky, 0, -y, W, y)
+  }
+}
+
+function drawPlay() {
+  if (!state.run) onStage(drawHub)
+  else {
+    drawSurround(state.run.backdrop)
+    ctx.save()
+    ctx.translate(stage.x, stage.y)
     fx.applyShake(ctx)
     state.run.draw(ctx)
     fx.draw(ctx)
@@ -570,14 +649,19 @@ function drawPlay() {
     finish(ctx)
     finished = true
     drawHud()
-    if (safety.held) drawSafety()
-    else if (state.ready > 0) {
+    if (safety.held) {
+      ctx.fillStyle = 'rgba(10,15,34,0.78)'
+      ctx.fillRect(0, 0, fit.w, fit.h)
+      onStage(drawSafety)
+    } else if (state.ready > 0) {
       const go = state.ready <= 0.4
       const k = go ? 1 + (0.4 - state.ready) * 1.5 : 1
       ctx.fillStyle = 'rgba(10,15,34,0.45)'
-      ctx.fillRect(0, 0, W, H)
-      text(ctx, go ? 'GO!' : 'READY', W / 2, H / 2 - 40, { size: 120 * k, weight: 900, outline: 18, color: go ? C.lime : C.ink })
-      text(ctx, state.station.centerOnReady && motion.phoneLive ? state.station.centerOnReady : state.station.howTo(input, motion), W / 2, H / 2 + 60, { size: 30, weight: 700, outline: 8 })
+      ctx.fillRect(0, 0, fit.w, fit.h)
+      onStage(() => {
+        text(ctx, go ? 'GO!' : 'READY', W / 2, H / 2 - 40, { size: 120 * k, weight: 900, outline: 18, color: go ? C.lime : C.ink })
+        text(ctx, state.station.centerOnReady && motion.phoneLive ? state.station.centerOnReady : state.station.howTo(input, motion), W / 2, H / 2 + 60, { size: 30, weight: 700, outline: 8 })
+      })
     }
   }
   drawPauseButton()
@@ -585,8 +669,6 @@ function drawPlay() {
 
 /** Before you move: room, grip, smooth beats wild. */
 function drawSafety() {
-  ctx.fillStyle = 'rgba(10,15,34,0.78)'
-  ctx.fillRect(0, 0, W, H)
   panel(ctx, W / 2 - 430, 70, 860, 680, { fill: C.panel, r: 26 })
   text(ctx, 'Before you move', W / 2, 130, { size: 58, weight: 900, color: C.gold, outline: 10 })
   const tips = [
@@ -625,9 +707,12 @@ function wrapText(str, x, y, width, opts) {
   if (line) text(ctx, line, x, yy, opts)
 }
 
+/** The bar along the top of the screen and the prompts along its bottom (screen units). */
 function drawHud() {
   const s = state.station
   const run = state.run
+  const W = fit.w
+  const H = fit.h
   panel(ctx, 16, 16, W - 120, 72, { fill: 'rgba(10,15,34,0.82)', r: 20, lw: 0 })
   s.icon(ctx, 54, 52, 44)
   text(ctx, s.name, 88, 52, { size: 30, weight: 800, align: 'left' })
@@ -642,7 +727,7 @@ function drawHud() {
 }
 
 function drawPauseButton() {
-  const b = PAUSE_BUTTON
+  const b = pauseButton()
   panel(ctx, b.x, b.y, b.w, b.h, { fill: C.panelHi, r: 16, lw: 4 })
   ctx.fillStyle = C.ink
   ctx.fillRect(b.x + 19, b.y + 17, 8, 26)
@@ -717,8 +802,6 @@ function drawResults() {
   const r = state.results
   const s = state.station
   const k = clamp(r.t / 0.9, 0, 1)
-  ctx.fillStyle = 'rgba(10,15,34,0.5)'
-  ctx.fillRect(0, 0, W, H)
   panel(ctx, 240, 60, 800, 670, { fill: C.panel })
   s.icon(ctx, 320, 130, 64)
   text(ctx, `${s.name}: results`, 370, 130, { size: 40, weight: 900, align: 'left' })
@@ -753,7 +836,7 @@ function drawDebug() {
   ctx.textAlign = 'left'
   ctx.textBaseline = 'top'
   ctx.fillStyle = 'rgba(0,0,0,0.7)'
-  ctx.fillRect(8, H - 128, 520, 120)
+  ctx.fillRect(8, fit.h - 128, 520, 120)
   ctx.fillStyle = '#9fe'
   const lines = [
     `screen ${state.screen}  station ${state.station?.id ?? '-'}  mode ${input.mode}  fps ${fps.toFixed(0)}`,
@@ -762,7 +845,7 @@ function drawDebug() {
     `tilt ${motion.tilt.x.toFixed(2)},${motion.tilt.y.toFixed(2)}  raw b ${motion.raw.b} g ${motion.raw.g} m ${motion.raw.m}`,
     `pointer ${input.pointer.type} ${input.pointer.down ? 'down' : 'up'} ${input.pointer.active ? 'active' : ''}  particles ${fx.parts.length}  scale ${fit.scale.toFixed(2)} dpr ${fit.dpr}`
   ]
-  lines.forEach((l, i) => ctx.fillText(l, 16, H - 120 + i * 22))
+  lines.forEach((l, i) => ctx.fillText(l, 16, fit.h - 120 + i * 22))
   ctx.restore()
 }
 
@@ -773,6 +856,7 @@ function frame(nowMs) {
   last = nowMs
   fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05
   input.update(dt)
+  updateStagePointer()
   update(dt)
   draw()
   requestAnimationFrame(frame)
