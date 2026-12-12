@@ -20,8 +20,16 @@
     <h1 class="edge">MOTION <span>LAB</span></h1>
     <h1 class="fill">MOTION <span>LAB</span></h1>
     <script type="module">
-      import { drawScene } from './scene.js'
-      drawScene(document.getElementById('c'), 720, 500, { px: 360, py: 262, k: 0.72, skip: ['kart'] })
+      import { drawGameNight } from './game-night.js'
+      const ctx = document.getElementById('c').getContext('2d')
+      // The TV's game draws text: draw again whenever a font arrives.
+      const paint = () => {
+        ctx.setTransform(2, 0, 0, 2, 0, 0)
+        drawGameNight(ctx, 720, 500, true)
+      }
+      paint()
+      document.fonts.addEventListener('loadingdone', paint)
+      document.fonts.ready.then(paint)
     </script>
   </body>
 </html>

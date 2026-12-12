@@ -1,6 +1,6 @@
 # Motion Lab: art and animation style
 
-The single source of truth for how Motion Lab looks. Shared drawing lives in `gfx.js`; each station draws its scene with it, and `art/scene.js` builds the cover and banner from the same code.
+The single source of truth for how Motion Lab looks. Shared drawing lives in `gfx.js`; each station draws its scene with it, and `art/game-night.js` builds the cover and the wide art from the same code (the TV runs the real Marble Maze).
 
 ## Look
 - **Rendering:** 2D canvas, procedural. Static scenery (the maze board, the ballpark, the kart track, the cutting mat) is baked once at 2× and blitted. Moving things are drawn live.

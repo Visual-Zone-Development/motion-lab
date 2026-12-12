@@ -4,17 +4,30 @@
     <meta charset="utf-8" />
     <title>Motion Lab hero</title>
     <style>
-      html, body { margin: 0; width: 1920px; height: 450px; overflow: hidden; background: #0f1630; }
-      canvas { position: absolute; inset: 0; width: 1920px; height: 450px; }
-      .fade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,9,24,0.7), rgba(6,9,24,0) 50%); }
+      html, body { margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: #0f1630; }
+      canvas { position: absolute; inset: 0; width: 100vw; height: 100vh; }
+      .fade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,9,24,0.7), rgba(6,9,24,0) 40%), linear-gradient(0deg, rgba(6,9,24,0.5), rgba(6,9,24,0) 40%); }
     </style>
   </head>
   <body>
-    <canvas id="c" width="3840" height="900"></canvas>
+    <canvas id="c"></canvas>
     <div class="fade"></div>
     <script type="module">
-      import { drawScene } from './scene.js'
-      drawScene(document.getElementById('c'), 1920, 450, { px: 1450, py: 262, k: 0.78 })
+      // Laid out from the window, so the build's hero (3840×900), banner (3840×640) and landscape
+      // (1920×1080) each get the phone and the TV in the middle, at a size that fits.
+      import { drawGameNight } from './game-night.js'
+      const canvas = document.getElementById('c')
+      canvas.width = innerWidth
+      canvas.height = innerHeight
+      const ctx = canvas.getContext('2d')
+      // The TV's game draws text: draw again whenever a font arrives.
+      const paint = () => {
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        drawGameNight(ctx, innerWidth, innerHeight, false)
+      }
+      paint()
+      document.fonts.addEventListener('loadingdone', paint)
+      document.fonts.ready.then(paint)
     </script>
   </body>
 </html>
