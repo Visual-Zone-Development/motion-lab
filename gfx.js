@@ -228,6 +228,51 @@ export function glossFill(ctx, color, x, y, w, h) {
   ctx.fill()
 }
 
+/**
+ * The current path as a moulded plastic part: an ink edge, then the glossy fill over its bounding
+ * box. When ctx is turned (a kart, the blaster), pass the turn as rot so the light still comes from
+ * the world's upper left instead of turning with the toy.
+ */
+export function plastic(ctx, color, x, y, w, h, { edge = 5, rot = 0 } = {}) {
+  if (edge) {
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = edge
+    ctx.strokeStyle = C.dark
+    ctx.stroke()
+  }
+  if (!rot) return glossFill(ctx, color, x, y, w, h)
+  // The path is already placed, so turning ctx back only turns the light. The box grows to the
+  // part's bounds as the world sees it.
+  const c = Math.abs(Math.cos(rot))
+  const s = Math.abs(Math.sin(rot))
+  const bw = w * c + h * s
+  const bh = w * s + h * c
+  ctx.save()
+  ctx.translate(x + w / 2, y + h / 2)
+  ctx.rotate(-rot)
+  glossFill(ctx, color, -bw / 2, -bh / 2, bw, bh)
+  ctx.restore()
+}
+
+/** A still blueprint sheet for a baked scene: the lab's floor or back wall. */
+export function paintBlueprint(g, w, h, color = C.bg) {
+  paintBackdrop(g, w, h, color)
+  for (const [step, style, width] of [[40, 'rgba(120,150,255,0.13)', 1.5], [160, 'rgba(140,170,255,0.2)', 2]]) {
+    g.strokeStyle = style
+    g.lineWidth = width
+    g.beginPath()
+    for (let x = 0; x <= w; x += step) {
+      g.moveTo(x, 0)
+      g.lineTo(x, h)
+    }
+    for (let y = 0; y <= h; y += step) {
+      g.moveTo(0, y)
+      g.lineTo(w, y)
+    }
+    g.stroke()
+  }
+}
+
 /** A soft dark shadow under something standing on a surface. */
 export function groundShadow(ctx, x, y, rx, ry, a = 0.35) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, rx)

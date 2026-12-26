@@ -3,7 +3,7 @@
 // 100, coins 10, and your best lap drives beside you as a ghost.
 // Steering is motion.wheel (gravity across the phone's face), which is absolute and drift-free,
 // so it suits a phone over the network far better than pointing does.
-import { C, clamp, gloss, glossFill, groundShadow, rrect, shade, text } from '../gfx.js'
+import { C, H, W, clamp, gloss, glossFill, groundShadow, paintBlueprint, plastic, rrect, shade, star, text } from '../gfx.js'
 
 /** The track's centre line, as control points (a closed Catmull-Rom loop). */
 const POINTS = [
@@ -34,6 +34,15 @@ function buildTrack() {
   return pts
 }
 const TRACK = buildTrack()
+
+const FLOOR = '#16225a'
+
+/** Toys left on the floor, all clear of the track: [kind, x, y, colour, columns, rows]. */
+const TOYS = [
+  ['brick', 415, 410, C.teal, 3, 2], ['brick', 545, 545, C.violet, 2, 2], ['cone', 340, 560], ['cone', 385, 575],
+  ['cog', 650, 500, C.violet], ['brick', 850, 540, C.lime, 4, 2], ['brick', 985, 450, C.pink, 2, 2], ['cone', 760, 262],
+  ['brick', 805, 215, C.teal, 3, 2], ['cone', 1040, 340], ['brick', 85, 280, C.lime, 2, 2], ['cone', 78, 640], ['cog', 48, 450, C.teal], ['cone', 545, 420]
+]
 
 export default {
   id: 'kart',
@@ -85,9 +94,9 @@ export default {
       bestLap: save.data.kartBestLap ?? null,
       update,
       draw,
-      /** The track, baked once: game.js mirrors its edges past the stage on a wider or taller screen. */
+      /** The bare floor: game.js mirrors it past the stage on a wider or taller screen (not the track). */
       get backdrop() {
-        return baked
+        return floor
       },
       stats: () => [
         ['Laps', run.laps],
@@ -242,119 +251,239 @@ export default {
       placeCoins()
     }
 
-    // The track is baked once: grass, kerbs, asphalt, a dashed centre line, the start line, trees.
+    // The track is baked once: snap-together plastic pieces on the lab's blueprint floor, with
+    // red and white kerbs, a start line and a few toys left lying about.
     let baked = null
+    let floor = null
+    function bakeFloor() {
+      const c = document.createElement('canvas')
+      c.width = W
+      c.height = H
+      paintBlueprint(c.getContext('2d'), W, H, FLOOR)
+      floor = c
+    }
     function bake() {
       const c = document.createElement('canvas')
-      c.width = 1280 * 2
-      c.height = 800 * 2
+      c.width = W * 2
+      c.height = H * 2
       const g = c.getContext('2d')
       g.scale(2, 2)
-      g.fillStyle = '#1f6f5c'
-      g.fillRect(0, 0, 1280, 800)
-      g.fillStyle = 'rgba(255,255,255,0.04)'
-      for (let x = -800; x < 1280; x += 48) {
+      paintBlueprint(g, W, H, FLOOR)
+      const line = (color, width, dx = 0, dy = 0, dash = []) => {
         g.beginPath()
-        g.moveTo(x, 800)
-        g.lineTo(x + 24, 800)
-        g.lineTo(x + 824, 0)
-        g.lineTo(x + 800, 0)
-        g.fill()
-      }
-      const path = () => {
-        g.beginPath()
-        TRACK.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)))
+        TRACK.forEach((p, i) => (i ? g.lineTo(p.x + dx, p.y + dy) : g.moveTo(p.x + dx, p.y + dy)))
         g.closePath()
+        g.lineJoin = 'round'
+        g.setLineDash(dash)
+        g.strokeStyle = color
+        g.lineWidth = width
+        g.stroke()
+        g.setLineDash([])
       }
-      g.lineJoin = 'round'
-      g.lineCap = 'round'
-      // shadow, kerbs (red and white), asphalt, centre line
-      g.save()
-      g.translate(5, 8)
-      path()
-      g.strokeStyle = 'rgba(3,5,18,0.4)'
-      g.lineWidth = T.width + 18
-      g.stroke()
-      g.restore()
-      path()
-      g.strokeStyle = '#fff7ea'
-      g.lineWidth = T.width + 16
-      g.stroke()
-      path()
-      g.strokeStyle = C.red
-      g.setLineDash([22, 22])
-      g.stroke()
-      g.setLineDash([])
-      path()
-      g.strokeStyle = '#2b3a78'
-      g.lineWidth = T.width
-      g.stroke()
-      path()
-      g.strokeStyle = 'rgba(255,255,255,0.25)'
-      g.lineWidth = 4
-      g.setLineDash([18, 22])
-      g.stroke()
-      g.setLineDash([])
-      // start line: a checkered band across the track
+      const lit = (color, up, down) => {
+        const l = g.createLinearGradient(0, 100, W * 0.5, H)
+        l.addColorStop(0, shade(color, up))
+        l.addColorStop(1, shade(color, down))
+        return l
+      }
+      // a soft shadow, then the slab's side, its ink edge and the kerb blocks on top
+      line('rgba(3,5,18,0.22)', T.width + 34, 10, 18)
+      line('rgba(3,5,18,0.3)', T.width + 26, 7, 13)
+      line(C.dark, T.width + 28, 0, 9)
+      line('#26336f', T.width + 19, 0, 8)
+      line(C.dark, T.width + 28)
+      line(lit('#f4f6fb', 0, -0.18), T.width + 20)
+      line(lit(C.red, 0.08, -0.18), T.width + 20, 0, 0, [24, 24])
+      line(C.dark, T.width + 4)
+      // the road: a bright lip on the edges that face the light, then the surface
+      line('#8c9be0', T.width)
+      line(lit('#5a6bb8', 0.06, -0.22), T.width - 5, 1.5, 2)
+      line('rgba(238,242,255,0.38)', 5, 0, 0, [18, 22])
+      // the joints between track pieces
+      for (let i = 20; i < TRACK.length; i += 40) {
+        const p = TRACK[i]
+        for (const [o, col, lw] of [[0, 'rgba(10,15,34,0.6)', 3], [2.5, 'rgba(255,255,255,0.22)', 2]]) {
+          g.strokeStyle = col
+          g.lineWidth = lw
+          g.beginPath()
+          g.moveTo(p.x + p.tx * o - p.ty * (T.width / 2 - 3), p.y + p.ty * o + p.tx * (T.width / 2 - 3))
+          g.lineTo(p.x + p.tx * o + p.ty * (T.width / 2 - 3), p.y + p.ty * o - p.tx * (T.width / 2 - 3))
+          g.stroke()
+        }
+      }
+      // start line: a checkered tile across the track
       const s = TRACK[0]
       g.save()
       g.translate(s.x, s.y)
       g.rotate(Math.atan2(s.ty, s.tx))
+      g.fillStyle = C.dark
+      g.fillRect(-16, -T.width / 2, 32, T.width)
       for (let k = 0; k < 8; k++)
         for (let j = 0; j < 2; j++) {
-          g.fillStyle = (k + j) % 2 ? C.dark : '#fff7ea'
-          g.fillRect(-12 + j * 12, -T.width / 2 + (k * T.width) / 8, 12, T.width / 8)
+          if (!((k + j) % 2)) continue
+          g.fillStyle = '#f4f6fb'
+          g.fillRect(-13 + j * 13, -T.width / 2 + (k * T.width) / 8, 13, T.width / 8)
         }
       g.restore()
-      // trees in the infield and round the edge, kept off the track
-      const trees = [[420, 420], [520, 520], [640, 460], [860, 560], [980, 430], [340, 560], [760, 300], [1030, 330], [90, 300], [90, 640], [1230, 120], [1230, 760], [430, 280]]
-      for (const [x, y] of trees) {
-        groundShadow(g, x + 8, y + 12, 30, 14, 0.45)
-        gloss(g, x, y, 26, shade(C.lime, -0.25), { edge: 4 })
+      for (const [kind, x, y, color, cols, rows] of TOYS) {
+        if (kind === 'brick') drawBrick(g, x, y, shade(color, -0.12), cols, rows)
+        else if (kind === 'cog') drawCog(g, x, y, shade(color, -0.12))
+        else drawCone(g, x, y)
       }
       baked = c
     }
 
-    function drawKart(ctx, x, y, h, color, alpha = 1) {
+    /** A building brick lying on the floor: its front side, then the top with its studs. */
+    function drawBrick(g, x, y, color, cols, rows) {
+      const u = 22
+      const w = cols * u + 6
+      const h = rows * u + 6
+      const l = x - w / 2
+      const t = y - h / 2
+      rrect(g, l + 7, t + 15, w, h, 8)
+      g.fillStyle = 'rgba(3,5,18,0.42)'
+      g.fill()
+      rrect(g, l, t + 10, w, h, 7)
+      plastic(g, shade(color, -0.45), l, t + 10, w, h)
+      rrect(g, l, t, w, h, 7)
+      plastic(g, color, l, t, w, h, { edge: 4 })
+      for (let i = 0; i < cols; i++)
+        for (let j = 0; j < rows; j++) {
+          const sx = l + 3 + (i + 0.5) * u
+          const sy = t + 3 + (j + 0.5) * u
+          g.fillStyle = 'rgba(3,5,18,0.35)'
+          g.beginPath()
+          g.arc(sx + 2, sy + 3, 7, 0, Math.PI * 2)
+          g.fill()
+          gloss(g, sx, sy, 6.5, shade(color, 0.12), { edge: 1.5, shine: 0.7 })
+        }
+    }
+
+    /** A little marker cone, seen from above and a touch in front. Pink and white: orange is the kart. */
+    function drawCone(g, x, y) {
+      groundShadow(g, x + 8, y + 12, 24, 13, 0.55)
+      rrect(g, x - 15, y - 3, 30, 17, 5)
+      plastic(g, shade(C.pink, -0.25), x - 15, y - 3, 30, 17)
+      g.beginPath()
+      g.moveTo(x - 10, y + 6)
+      g.lineTo(x - 3.5, y - 24)
+      g.quadraticCurveTo(x, y - 28, x + 3.5, y - 24)
+      g.lineTo(x + 10, y + 6)
+      g.quadraticCurveTo(x, y + 11, x - 10, y + 6)
+      g.closePath()
+      plastic(g, C.pink, x - 10, y - 26, 20, 36, { edge: 4 })
+      g.save()
+      g.clip()
+      g.fillStyle = '#f4f6fb'
+      g.fillRect(x - 12, y - 13, 24, 8)
+      g.restore()
+    }
+
+    /** A plastic gear wheel lying flat. */
+    function drawCog(g, x, y, color) {
+      groundShadow(g, x + 8, y + 13, 44, 34, 0.55)
+      const teeth = (dy) => {
+        g.beginPath()
+        for (let i = 0; i < 40; i++) {
+          const a = (i / 40) * Math.PI * 2
+          const r = i % 4 < 2 ? 32 : 24
+          g.lineTo(x + Math.cos(a) * r, y + dy + Math.sin(a) * r)
+        }
+        g.closePath()
+      }
+      teeth(7)
+      plastic(g, shade(color, -0.45), x - 32, y - 25, 64, 64)
+      teeth(0)
+      plastic(g, color, x - 32, y - 32, 64, 64, { edge: 4 })
+      gloss(g, x, y, 9, FLOOR, { edge: 4, shine: 0 })
+    }
+
+    /** The kart from above: axles, wheels that turn with the steering, a body and its driver. */
+    function drawKart(ctx, x, y, h, color, { alpha = 1, steer = 0 } = {}) {
       ctx.save()
       ctx.globalAlpha = alpha
       ctx.translate(x, y)
-      if (alpha === 1) groundShadow(ctx, 4, 7, 26, 15, 0.45)
+      ctx.scale(1.3, 1.3)
+      if (alpha === 1) groundShadow(ctx, 5, 8, 28, 17, 0.55)
       ctx.rotate(h)
-      ctx.fillStyle = C.dark
-      for (const [wx, wy] of [[-13, -12], [9, -12], [-13, 12], [9, 12]]) {
-        rrect(ctx, wx - 5, wy - 4, 11, 8, 2)
-        ctx.fill()
+      for (const [wx, wy, front] of [[-13, -12, 0], [11, -12, 1], [-13, 12, 0], [11, 12, 1]]) {
+        ctx.save()
+        ctx.translate(wx, wy)
+        ctx.rotate(front * steer * 0.45)
+        rrect(ctx, -6.5, -4.5, 13, 9, 3)
+        plastic(ctx, '#3a4468', -6.5, -4.5, 13, 9, { edge: 2.5, rot: h + front * steer * 0.45 })
+        ctx.restore()
       }
-      rrect(ctx, -17, -10, 34, 20, 7)
-      ctx.lineWidth = 3
+      // bumper, body with a tapered nose, then the seat well
+      rrect(ctx, 15, -9, 6, 18, 3)
+      plastic(ctx, '#f4f6fb', 15, -9, 6, 18, { edge: 3, rot: h })
+      ctx.beginPath()
+      ctx.moveTo(-13, -10)
+      ctx.lineTo(4, -9)
+      ctx.lineTo(16, -5.5)
+      ctx.quadraticCurveTo(20, 0, 16, 5.5)
+      ctx.lineTo(4, 9)
+      ctx.lineTo(-13, 10)
+      ctx.quadraticCurveTo(-19, 0, -13, -10)
+      ctx.closePath()
+      plastic(ctx, color, -17, -10, 36, 20, { edge: 3.5, rot: h })
+      ctx.fillStyle = C.dark
+      rrect(ctx, -11, -7, 13, 14, 5)
+      ctx.fill()
+      // The driver's helmet keeps its light at the world's upper left; the visor turns.
+      ctx.save()
+      ctx.translate(-4.5, 0)
+      ctx.rotate(-h)
+      gloss(ctx, 0, 0, 6.5, '#f4f6fb', { edge: 2 })
+      ctx.restore()
       ctx.strokeStyle = C.dark
+      ctx.lineWidth = 2.5
+      ctx.beginPath()
+      ctx.arc(-4.5, 0, 4.5, -0.8, 0.8)
       ctx.stroke()
-      glossFill(ctx, color, -17, -10, 34, 20)
-      // driver's helmet
-      gloss(ctx, -3, 0, 6, '#fff7ea', { edge: 2 })
       ctx.restore()
     }
 
+    /** A thick gold coin turning on its edge. */
+    function drawCoin(ctx, c) {
+      const turn = Math.cos(c.spin)
+      const w = Math.abs(turn) * 12 + 1.5
+      const thick = Math.abs(Math.sin(c.spin)) * 4 + 1
+      groundShadow(ctx, c.x + 5, c.y + 13, 14, 6, 0.5)
+      ctx.beginPath()
+      ctx.ellipse(c.x + thick, c.y, w, 13, 0, 0, Math.PI * 2)
+      plastic(ctx, shade(C.gold, -0.4), c.x + thick - w, c.y - 13, w * 2, 26)
+      ctx.beginPath()
+      ctx.ellipse(c.x, c.y, w, 13, 0, 0, Math.PI * 2)
+      plastic(ctx, C.gold, c.x - w, c.y - 13, w * 2, 26, { edge: 3 })
+      if (w < 5) return
+      ctx.save()
+      ctx.translate(c.x, c.y)
+      ctx.scale(w / 13, 1)
+      star(ctx, 0, 0, 7.5, 3.4, 5)
+      ctx.fillStyle = shade(C.gold, -0.35)
+      ctx.fill()
+      ctx.restore()
+      ctx.fillStyle = 'rgba(255,255,255,0.8)'
+      ctx.beginPath()
+      ctx.ellipse(c.x - w * 0.42, c.y - 7, w * 0.22, 2.4, -0.6, 0, Math.PI * 2)
+      ctx.fill()
+    }
+
     function draw(ctx) {
-      if (!baked) bake()
-      ctx.drawImage(baked, 0, 0, 1280, 800)
+      if (!baked) {
+        bake()
+        bakeFloor()
+      }
+      ctx.drawImage(baked, 0, 0, W, H)
       for (const c of coins) {
         if (c.taken) continue
-        const w = Math.abs(Math.cos(c.spin)) * 11 + 2
-        groundShadow(ctx, c.x + 3, c.y + 9, 10, 4, 0.4)
-        ctx.beginPath()
-        ctx.ellipse(c.x, c.y, w, 12, 0, 0, Math.PI * 2)
-        ctx.lineWidth = 3
-        ctx.strokeStyle = C.dark
-        ctx.stroke()
-        ctx.fillStyle = C.gold
-        ctx.fill()
+        drawCoin(ctx, c)
       }
       // the ghost of your best lap, driving the same moment of its lap
       if (ghost?.length) {
         const g = ghost[Math.min(ghost.length - 1, Math.floor((clock - lapStart) * 15))]
-        drawKart(ctx, g.x, g.y, g.h, C.violet, 0.4)
+        drawKart(ctx, g.x, g.y, g.h, C.violet, { alpha: 0.45 })
       }
       // tyre marks while sliding
       ctx.strokeStyle = 'rgba(10,15,34,0.25)'
@@ -362,23 +491,47 @@ export default {
       ctx.beginPath()
       trail.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
       ctx.stroke()
-      drawKart(ctx, kart.x, kart.y, kart.h, C.orange)
+      drawKart(ctx, kart.x, kart.y, kart.h, C.orange, { steer: kart.steer })
       // the wheel: how far you're turning (so the input is visible)
       const wx = 1180
       const wy = 700
       ctx.save()
       ctx.translate(wx, wy)
       ctx.rotate(kart.steer * 1.2)
-      ctx.lineWidth = 10
+      const turned = kart.steer * 1.2
+      // a chunky rim with three spokes, orange at the top so the turn reads at a glance
+      ctx.lineCap = 'round'
+      for (const [lw, col] of [[15, C.dark], [8, '#c9d3ea']]) {
+        ctx.lineWidth = lw
+        ctx.strokeStyle = col
+        ctx.beginPath()
+        for (const a of [Math.PI / 2, Math.PI, 0]) {
+          ctx.moveTo(0, 0)
+          ctx.lineTo(Math.cos(a) * 38, Math.sin(a) * 38)
+        }
+        ctx.stroke()
+      }
+      ctx.lineWidth = 19
       ctx.strokeStyle = C.dark
       ctx.beginPath()
       ctx.arc(0, 0, 40, 0, Math.PI * 2)
       ctx.stroke()
-      ctx.lineWidth = 6
-      ctx.strokeStyle = C.ink
+      ctx.rotate(-turned)
+      const rim = ctx.createLinearGradient(-40, -40, 20, 40)
+      rim.addColorStop(0, '#ffffff')
+      rim.addColorStop(0.5, '#c9d3ea')
+      rim.addColorStop(1, '#6a77a8')
+      ctx.lineWidth = 12
+      ctx.strokeStyle = rim
       ctx.stroke()
-      ctx.fillStyle = C.ink
-      ctx.fillRect(-4, -40, 8, 40)
+      ctx.rotate(turned)
+      ctx.lineCap = 'butt'
+      ctx.strokeStyle = C.orange
+      ctx.beginPath()
+      ctx.arc(0, 0, 40, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3)
+      ctx.stroke()
+      ctx.rotate(-turned)
+      gloss(ctx, 0, 0, 12, C.teal, { edge: 5 })
       ctx.restore()
       if (run.bestLap) text(ctx, `Best ${run.bestLap.toFixed(2)} s`, 40, 128, { size: 22, weight: 800, align: 'left', outline: 6 })
       text(ctx, `This lap ${(clock - lapStart).toFixed(1)} s`, 40, 158, { size: 22, weight: 700, align: 'left', outline: 6 })

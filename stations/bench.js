@@ -1,6 +1,6 @@
 // Sensor Bench: no score, just the signal. A phone that mirrors the real one's tilt, a bubble
 // level, scrolling graphs, every swing as it's read, the sample rate and the delay to the phone.
-import { C, arrow, clamp, panel, phoneGlyph, text } from '../gfx.js'
+import { C, arrow, clamp, gloss, panel, phoneGlyph, rrect, text } from '../gfx.js'
 
 const HISTORY = 240 // frames of graph (~4 s)
 
@@ -65,10 +65,19 @@ export default {
         const ly = 560
         ctx.lineWidth = 5
         ctx.strokeStyle = C.dark
-        ctx.fillStyle = C.bg
+        // the bubble level: a dish sunk into the tray (dark at the top left, lit at the far lip)
+        const dish = ctx.createLinearGradient(lx - 80, ly - 110, lx + 40, ly + 110)
+        dish.addColorStop(0, '#080d22')
+        dish.addColorStop(1, '#1d285a')
+        ctx.fillStyle = dish
         ctx.beginPath()
         ctx.arc(lx, ly, 110, 0, Math.PI * 2)
         ctx.fill()
+        ctx.stroke()
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)'
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.arc(lx, ly, 113, 0.1, Math.PI * 0.75)
         ctx.stroke()
         ctx.strokeStyle = C.teal
         ctx.lineWidth = 3
@@ -79,13 +88,7 @@ export default {
         ctx.moveTo(lx, ly - 100)
         ctx.lineTo(lx, ly + 100)
         ctx.stroke()
-        ctx.fillStyle = C.orange
-        ctx.beginPath()
-        ctx.arc(lx + motion.tilt.x * 84, ly + motion.tilt.y * 84, 20, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.lineWidth = 4
-        ctx.strokeStyle = C.dark
-        ctx.stroke()
+        gloss(ctx, lx + motion.tilt.x * 84, ly + motion.tilt.y * 84, 20, C.orange, { edge: 5 })
         text(ctx, `x ${motion.tilt.x.toFixed(2)}   y ${motion.tilt.y.toFixed(2)}`, lx, 690, { size: 22, weight: 700, color: C.quiet })
 
         // Middle: graphs.
@@ -110,12 +113,7 @@ export default {
           const y = 600 + Math.floor(i / 3) * 70
           ctx.globalAlpha = clamp(1.4 - (now - s.at) / 8, 0.35, 1)
           if (s.dir) arrow(ctx, x, y, 40, s.dir, C.gold)
-          else {
-            ctx.fillStyle = C.gold
-            ctx.beginPath()
-            ctx.arc(x, y, 15, 0, Math.PI * 2)
-            ctx.fill()
-          }
+          else gloss(ctx, x, y, 14, C.gold, { edge: 4 })
           text(ctx, `${Math.round(s.power * 100)}%`, x + 30, y - 10, { size: 20, weight: 800, align: 'left' })
           text(ctx, s.src === 'phone' ? `${s.m} m/s²` : s.src, x + 30, y + 14, { size: 16, weight: 600, align: 'left', color: C.quiet })
           ctx.globalAlpha = 1
@@ -157,8 +155,25 @@ export default {
 
 /** Line graph of ring buffers; series = [[buffer, color, min, max]]. */
 function graph(ctx, x, y, w, h, series, head, mark) {
-  ctx.fillStyle = C.bg
-  ctx.fillRect(x, y, w, h)
+  // a screen sunk into the tray: ink edge, darker under its top lip, light on its bottom lip
+  rrect(ctx, x, y, w, h, 10)
+  const well = ctx.createLinearGradient(0, y, 0, y + h)
+  well.addColorStop(0, '#080d22')
+  well.addColorStop(1, '#141d44')
+  ctx.fillStyle = well
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(x + 10, y + h + 3)
+  ctx.lineTo(x + w - 10, y + h + 3)
+  ctx.stroke()
+  rrect(ctx, x, y, w, h, 10)
+  ctx.strokeStyle = C.dark
+  ctx.lineWidth = 4
+  ctx.stroke()
+  ctx.save()
+  ctx.clip()
   ctx.strokeStyle = C.grid
   ctx.lineWidth = 2
   ctx.beginPath()
@@ -186,4 +201,5 @@ function graph(ctx, x, y, w, h, series, head, mark) {
     }
     ctx.stroke()
   }
+  ctx.restore()
 }
