@@ -2,14 +2,14 @@
 
 > Turn your phone into a motion controller and put it through seven quick stations: tilt a marble through a maze, swing for the fences, slash fruit, shake a maraca on the beat, steer a kart and use the phone as a light gun, with a live sensor bench to see exactly what the phone is sending.
 
-*Status: shipped · Version: 1.11.0*
+*Status: shipped · Version: 1.12.0*
 
 ## Kickoff
 | Topic | Answer |
 |---|---|
 | Concept / genre | A hub of motion-control mini-games (stations) for testing phone motion controls |
 | 2D or 3D | 2D canvas |
-| Art style | Bright "test lab": dark blueprint grid, chunky rounded shapes, bold flat colours, thick outlines |
+| Art style | Bright "test lab": dark blueprint grid, chunky glossy plastic toys, thick ink edges ([STYLE.md](STYLE.md)) |
 | Players | Solo. Party scaffold with one active phone; a second phone may join and take over (to compare phones, e.g. Android vs iPhone) |
 | Feel | Snappy and juicy: every motion gets instant, big feedback |
 | Camera / view | Fixed single screen per station; Home Run cuts to a field view for the ball flight |
@@ -44,7 +44,7 @@
 | Players | One (one active phone) |
 | Objectives | Beat each station's score for bronze/silver/gold |
 | Procedures | Tilt, swing in a direction, shake, turn the phone to aim, press the phone's on-screen button |
-| Rules | Timed rounds; misses break combos; holes respawn the marble; grass slows the kart; shooting a bot costs points |
+| Rules | Timed rounds; misses break combos; holes respawn the marble; leaving the track slows the kart; shooting a bot costs points |
 | Resources | Time, combo, swings (Derby has 10 pitches) |
 | Conflict | Faster pitches, denser fruit and notes, coins off the racing line, trickier mazes, quicker sliding targets |
 | Boundaries | One screen per station; the phone is the controller |
@@ -159,6 +159,7 @@ stateDiagram-v2
 Medals (5000 / 12500 / 16000) come from simulated players with lag and drift: a good one averages about 17,000 (gold), a casual one about 12,000 (bronze, sometimes silver), a newcomer about 3,800.
 
 ## Changelog
+- 1.12.0: Every station's scene is now part of the glossy toy lab. Home Run Derby is a toy diorama (plastic clouds on strings, stands of peg people, chunky players with arms, a pitcher who winds up). Kart Dash is a snap-together toy track on the lab floor, with bricks and cones, a proper kart and thick coins. Fruit Slash has a blue slicing board with crates of fruit, and its first fruit is already in the air when the round opens (the next follows at 1.2 s). Your object is orange everywhere: the maraca, the slash and the blaster's sight changed. The kart and blaster keep their light at the upper left as they turn, and on wide screens the lab floor continues past the track instead of a mirrored piece of it. Scoring and motion tuning are unchanged.
 - 1.11.0: **Fills every screen, and ready for a TV.** Runtime files updated from kit v2 to v46 (on a TV `fitCanvas` draws one pixel per CSS pixel and Graphics starts on Low). The 1280×800 stage (every station, menu and card) is centred in a screen that grows to its shape, so a 16:9 TV or a 4:3 tablet has no bars: the blueprint, dims, flashes and the vignette cover the whole screen, the HUD bar and pause button sit on its real edges, and the ballpark, track and test bay continue past the stage (mirrored scenery; what plays stays on the stage). The backdrop, the vignette and the lobby's tint are baked once per screen size to offscreen canvases instead of filled every frame, and Graphics Low (every TV) leaves out the film grain, a full-screen blend each frame: the TV pass's lobby went from 19 to 34 fps with the CPU slowed 4×. The kit's new lobby draws the code, QR, players and Start / Back itself; Motion Lab adds its iPhone and grip steps and the phone's status under the player seats. Settings has the runtime's Graphics row, so its title is drawn above ten rows; in the launcher the title menu's Quit to library sits above the phone chip.
 - 1.10.0: **Before you move**: a safety screen on the TV and a card on the phone before the first round with each phone (room, a firm grip, a controlled motion). The round waits for I'm ready, or the TV skips it after a moment. Tests: `tests/safety.test.js`.
 - 1.9.1: **Gyro aiming fixed** (first real-phone test of Blaster Range: the sight moved in no consistent direction and wandered off). Two bugs in the phone engine: the gyro's three rates were read in the wrong order (`rotationRate.alpha/beta/gamma` are about x/y/z, not z/x/y as the orientation angles of the same names suggest), and up/down was taken from the screen's rotation, which stays 0 with rotation lock on. Turning the phone left or right never moved the sight left or right, in any grip. Aim now goes by gravity in the phone's own axes (see Motion pipeline), and rolling the phone no longer moves it. Since the same axis order was in the 1.8.0 code, the earlier "gyro aiming feels strange" playtests probably judged this bug. The phone engine has tests now (`tests/phone.test.js` runs `createPhoneMotion` out of `controller.html` against a stand-in browser). Research on where to take aiming next (an anchored pointer from the phone's fused orientation, less delay, no slowdown over targets) is in `docs/research/phone-light-gun-aiming.md`; none of that is built yet.

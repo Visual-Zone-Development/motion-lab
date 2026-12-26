@@ -8,7 +8,7 @@
 // drifted anyway you aim down and shoot RECENTER AIM to set it again, without looking at the
 // phone. Shots are judged where the targets were when the trigger was pulled (motion.fireAt),
 // so network lag doesn't cost hits. Without a phone: the stick, the mouse or a tap aims.
-import { C, H, W, clamp, gloss, glossFill, lerp, rand, rrect, shade, text } from '../gfx.js'
+import { C, H, W, clamp, font, gloss, glossFill, lerp, plastic, rand, rrect, shade, text } from '../gfx.js'
 
 const RANGE_TOP = 110
 const DESK_Y = 662 // the front counter: shots below it are not at the range
@@ -360,7 +360,7 @@ export default {
     /** Distance marks painted on the wall (drawn over it, so the wall can be mirrored past the stage without them). */
     function drawMarks(ctx) {
       ctx.save()
-      ctx.font = '800 22px system-ui, sans-serif'
+      ctx.font = font(800, 22)
       ctx.fillStyle = 'rgba(160,190,255,0.35)'
       ctx.textAlign = 'left'
       ;['25 m', '15 m', '5 m'].forEach((s, i) => ctx.fillText(s, 28, LANES[i].y - 14))
@@ -401,8 +401,9 @@ export default {
       ctx.rect(0, 0, W, L.y)
       ctx.clip()
       // the stand
-      ctx.fillStyle = C.dark
-      ctx.fillRect(pos.x - 5 * L.scale, pos.y, 10 * L.scale, L.y - pos.y + 4)
+      ctx.beginPath()
+      ctx.rect(pos.x - 5 * L.scale, pos.y, 10 * L.scale, L.y - pos.y + 10)
+      plastic(ctx, '#9aa6d6', pos.x - 5 * L.scale, pos.y, 10 * L.scale, L.y - pos.y + 10, { edge: 4 })
       ctx.translate(pos.x, pos.y)
       if (g.state === 'hit') ctx.scale(Math.cos(g.spin), 1)
       const r = g.r
@@ -447,20 +448,18 @@ export default {
       ctx.translate(MUZZLE_BASE.x, MUZZLE_BASE.y)
       ctx.rotate(a)
       ctx.translate(-back, 0)
-      ctx.lineWidth = 6
-      ctx.strokeStyle = C.dark
       // barrel
       rrect(ctx, 120, -22, 150, 44, 14)
-      ctx.stroke()
-      glossFill(ctx, C.teal, 120, -22, 150, 44)
+      plastic(ctx, C.teal, 120, -22, 150, 44, { edge: 6, rot: a })
       rrect(ctx, 262, -28, 30, 56, 10)
-      ctx.stroke()
-      glossFill(ctx, C.orange, 262, -28, 30, 56)
+      plastic(ctx, C.orange, 262, -28, 30, 56, { edge: 6, rot: a })
       // body
       rrect(ctx, -40, -50, 180, 100, 30)
-      ctx.stroke()
-      glossFill(ctx, C.orange, -40, -50, 180, 100)
-      gloss(ctx, 60, 0, 18, C.lime, { edge: 4 })
+      plastic(ctx, C.orange, -40, -50, 180, 100, { edge: 6, rot: a })
+      // the power light, lit from above like everything else
+      ctx.translate(60, 0)
+      ctx.rotate(-a)
+      gloss(ctx, 0, 0, 18, C.lime, { edge: 4 })
       ctx.restore()
     }
     function muzzle() {
@@ -522,7 +521,7 @@ export default {
         gloss(ctx, m.x, m.y, 16 * k + 4, '#fff7c2', { edge: 0, shine: 0.4 })
       }
       drawBlaster(ctx)
-      drawSight(ctx, sight.x, sight.y, 34 + recoil * 10, overBtn ? C.gold : C.lime)
+      drawSight(ctx, sight.x, sight.y, 34 + recoil * 10, overBtn ? C.gold : C.orange)
     }
 
     function drawCalibrate(ctx) {

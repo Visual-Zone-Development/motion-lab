@@ -1,12 +1,13 @@
 // Fruit Slash: fruit flies up, each with an arrow. Flick the phone in that direction to slice
 // it; the fruit that has waited longest goes first. Two-arrow fruit need two flicks, golden fruit
 // take any direction. Wrong flicks and dropped fruit break the combo.
-import { C, H, W, arrow, clamp, gloss, glossFill, groundShadow, lerp, panel, rand, shade, text } from '../gfx.js'
+import { C, H, W, arrow, clamp, gloss, glossFill, groundShadow, lerp, panel, plastic, rand, rrect, shade, star, text } from '../gfx.js'
 
 const DIRS = ['left', 'right', 'up', 'down']
+// The fruit are targets, so none is orange (that's the player's blade) and gold is only the bonus.
 const KINDS = [
   { color: C.red, leaf: true, r: 44 },
-  { color: C.orange, leaf: true, r: 46 },
+  { color: '#5aa2ff', crown: true, r: 46 },
   { color: C.lime, leaf: false, r: 54, stripes: true },
   { color: C.violet, leaf: true, r: 40 }
 ]
@@ -45,7 +46,7 @@ export default {
     const halves = []
     const streaks = []
     let t = 0
-    let spawn = 0.6
+    let spawn = 1.2 // the first fruit is already in the air (below); the next is up before it lands
     let combo = 0
     const run = {
       score: 0,
@@ -54,6 +55,7 @@ export default {
       sliced: 0,
       missed: 0,
       wrong: 0,
+      fruits, // for ?debug and tests
       bestCombo: 0,
       update,
       draw,
@@ -78,6 +80,12 @@ export default {
       const x = rand(220, W - 220)
       const dirs = gold ? ['any'] : double ? [pick(), pick()] : [pick()]
       fruits.push({ x, y: H + 60, vx: (W / 2 - x) * rand(0.1, 0.3), vy: -rand(760, 870), rot: 0, vr: rand(-2, 2), kind, gold, dirs, age: 0, hit: 0 })
+    }
+    /** One fruit hangs over the board through the countdown, on its way up, so a round never opens empty. */
+    function serveFirst() {
+      launch()
+      const side = Math.random() < 0.5 ? -1 : 1
+      Object.assign(fruits[0], { x: W / 2 + side * 330, y: 610, vx: -side * 60, vy: -470 })
     }
     const pick = () => DIRS[Math.floor(Math.random() * 4)]
 
@@ -137,12 +145,12 @@ export default {
         run.wrong++
         breakCombo()
         sfx.whoosh(0.3)
-        streaks.push({ x: 640, y: 420, dir: s.dir, life: 0.6, color: 'rgba(255,255,255,0.4)' })
+        streaks.push({ x: 640, y: 420, dir: s.dir, life: 0.5, color: C.quiet })
         fx.float(640, 420, `${s.dir}? no fruit`, C.quiet, 24)
         return
       }
       const f = visible.reduce((a, b) => (b.age > a.age ? b : a))
-      streaks.push({ x: f.x, y: f.y, dir: s.dir, life: 1, color: C.ink })
+      streaks.push({ x: f.x, y: f.y, dir: s.dir, life: 1, color: C.orange })
       if (f.dirs.length > 1) {
         f.dirs.shift()
         f.hit = 1
@@ -178,6 +186,8 @@ export default {
       combo = 0
     }
 
+    serveFirst()
+
     let mat = null
     function bakeMat() {
       const c = document.createElement('canvas')
@@ -189,14 +199,14 @@ export default {
       const y = 104
       const w = W - 120
       const h = H - 170
-      panel(g, x, y, w, h, { fill: '#2f6f5a', r: 26, lw: 6 })
+      panel(g, x, y, w, h, { fill: '#2b3a78', r: 26, lw: 6 })
       g.save()
       g.beginPath()
       g.roundRect(x + 14, y + 14, w - 28, h - 28, 16)
       g.clip()
       const light = g.createRadialGradient(x + w * 0.3, y + h * 0.2, 20, x + w * 0.5, y + h * 0.5, w * 0.8)
-      light.addColorStop(0, '#3f8f73')
-      light.addColorStop(1, '#1f4d3e')
+      light.addColorStop(0, '#3d52a4')
+      light.addColorStop(1, '#1d285a')
       g.fillStyle = light
       g.fillRect(x, y, w, h)
       g.strokeStyle = 'rgba(220,255,240,0.12)'
@@ -232,6 +242,7 @@ export default {
         g.stroke()
       }
       g.restore()
+      for (const bx of [146, W - 146]) drawCrate(g, bx, y + h - 24)
       return c
     }
 
@@ -243,17 +254,52 @@ export default {
       for (const f of fruits) drawFruit(ctx, f)
       for (const s of streaks) {
         const [vx, vy] = VEC[s.dir]
-        ctx.globalAlpha = s.life
-        ctx.strokeStyle = s.color
-        ctx.lineWidth = 12 * s.life
-        ctx.lineCap = 'round'
-        ctx.beginPath()
-        ctx.moveTo(s.x - vx * 160 + vy * 10, s.y - vy * 160 - vx * 10)
-        ctx.lineTo(s.x + vx * 160 - vy * 10, s.y + vy * 160 + vx * 10)
+        ctx.globalAlpha = Math.min(1, s.life * 2)
+        // The cut: a blade shape, thin where the flick started and fattest near its end.
+        const at = (along, across) => [s.x + vx * along - vy * across, s.y + vy * along + vx * across]
+        const blade = (w) => {
+          ctx.beginPath()
+          ctx.moveTo(...at(-190, -10))
+          ctx.quadraticCurveTo(...at(60, -w), ...at(190, 10))
+          ctx.quadraticCurveTo(...at(60, w), ...at(-190, -10))
+          ctx.closePath()
+        }
+        blade(26 * s.life)
+        ctx.lineJoin = 'round'
+        ctx.lineWidth = 7 * s.life
+        ctx.strokeStyle = C.dark
         ctx.stroke()
+        ctx.fillStyle = s.color
+        ctx.fill()
+        blade(9 * s.life)
+        ctx.fillStyle = 'rgba(255,255,255,0.9)'
+        ctx.fill()
         ctx.globalAlpha = 1
       }
       if (combo >= 2) text(ctx, `Combo ${combo}`, 40, 130, { size: 30, weight: 900, align: 'left', color: combo >= T.comboStep ? C.gold : C.ink, outline: 8 })
+    }
+
+    /** A toy crate of spare fruit in the board's corner. Shaded down, with no arrows: scenery. */
+    function drawCrate(g, x, y) {
+      groundShadow(g, x + 10, y + 4, 110, 22, 0.5)
+      const spare = (dx, dy, r, color) => {
+        gloss(g, x + dx, y - 62 + dy, r, shade(color, -0.22), { edge: 5, shine: 0.7 })
+      }
+      spare(-34, -14, 22, C.violet)
+      spare(32, -16, 23, C.lime)
+      spare(0, -26, 24, C.red)
+      spare(-14, 2, 22, '#5aa2ff')
+      spare(24, 4, 21, C.red)
+      for (let i = 0; i < 2; i++) {
+        rrect(g, x - 68, y - 58 + i * 29, 136, 27, 8)
+        plastic(g, '#1f9a94', x - 68, y - 58 + i * 29, 136, 27)
+        g.fillStyle = 'rgba(255,255,255,0.25)'
+        g.fillRect(x - 58, y - 53 + i * 29, 116, 3)
+      }
+      for (const dx of [-68, 52]) {
+        rrect(g, x + dx, y - 64, 16, 68, 6)
+        plastic(g, '#18807c', x + dx, y - 64, 16, 68)
+      }
     }
 
     function drawFruit(ctx, f) {
@@ -274,6 +320,11 @@ export default {
           ctx.ellipse(k * r, 0, r * 0.15, r * 0.9, 0, 0, Math.PI * 2)
           ctx.stroke()
         }
+      }
+      if (f.kind.crown && !f.gold) {
+        star(ctx, 0, -r * 0.62, r * 0.34, r * 0.16, 6)
+        ctx.fillStyle = shade(f.kind.color, -0.5)
+        ctx.fill()
       }
       if (f.kind.leaf) {
         ctx.beginPath()

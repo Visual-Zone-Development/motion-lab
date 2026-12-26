@@ -38,8 +38,8 @@ export default {
     ctx.beginPath()
     ctx.ellipse(0, -s * 0.15, s * 0.24, s * 0.3, 0, 0, Math.PI * 2)
     ctx.stroke()
-    glossFill(ctx, C.pink, -s * 0.24, -s * 0.45, s * 0.48, s * 0.6)
-    ctx.strokeStyle = C.gold
+    glossFill(ctx, C.orange, -s * 0.24, -s * 0.45, s * 0.48, s * 0.6)
+    ctx.strokeStyle = C.ink
     ctx.beginPath()
     ctx.moveTo(-s * 0.22, -s * 0.12)
     ctx.lineTo(s * 0.22, -s * 0.12)
@@ -224,6 +224,19 @@ export default {
         ctx.fill()
       }
       ctx.restore()
+      // The stage's front edge: a moulded step with bulbs that light in turn on the beat.
+      panel(ctx, -20, 700, W + 40, 130, { fill: '#3a2f78', r: 24, lw: 6 })
+      for (let i = 0; i < 16; i++) {
+        const on = (i + Math.floor(beat)) % 2 === 0
+        gloss(ctx, 40 + i * 80, 724, 8, on ? '#fff4c2' : '#6a62a8', { edge: 4, shine: 0.7 })
+        if (on && pulse > 0) {
+          ctx.fillStyle = `rgba(255,244,194,${pulse * 0.22})`
+          ctx.beginPath()
+          ctx.arc(40 + i * 80, 724, 20, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      groundShadow(ctx, 185, 748, 100, 16, 0.55)
       // The lane: a moulded track with beat ticks.
       panel(ctx, -20, RING.y - 74, W + 40, 148, { fill: '#1b2350', r: 30, lw: 6 })
       ctx.strokeStyle = 'rgba(255,255,255,0.12)'
@@ -271,7 +284,6 @@ export default {
       }
 
       // The maraca, which shakes when you do: a glossy gourd on a wooden handle.
-      groundShadow(ctx, 170, 770, 110, 22, 0.45)
       ctx.save()
       ctx.translate(150, 640)
       ctx.rotate(-0.4 + Math.sin(shakeAnim * 12) * shakeAnim * 0.5)
@@ -296,13 +308,13 @@ export default {
       ctx.clip()
       ctx.rotate(-tilt)
       const gourd = ctx.createRadialGradient(-30, -80, 8, 0, -40, 90)
-      gourd.addColorStop(0, shade(C.pink, 0.35))
-      gourd.addColorStop(0.55, C.pink)
-      gourd.addColorStop(1, shade(C.pink, -0.45))
+      gourd.addColorStop(0, shade(C.orange, 0.35))
+      gourd.addColorStop(0.55, C.orange)
+      gourd.addColorStop(1, shade(C.orange, -0.45))
       ctx.fillStyle = gourd
       ctx.fillRect(-120, -160, 240, 240)
       ctx.rotate(tilt)
-      ctx.strokeStyle = C.gold
+      ctx.strokeStyle = C.teal
       ctx.lineWidth = 9
       ctx.beginPath()
       ctx.moveTo(-60, -30)
@@ -310,7 +322,7 @@ export default {
       ctx.moveTo(-60, -60)
       ctx.lineTo(60, -60)
       ctx.stroke()
-      ctx.strokeStyle = shade(C.gold, -0.4)
+      ctx.strokeStyle = shade(C.teal, -0.45)
       ctx.lineWidth = 3
       ctx.beginPath()
       ctx.moveTo(-60, -24)
